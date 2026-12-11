@@ -14,9 +14,12 @@ abstract class TlsStreamTestCase extends AsyncTestCase
     /**
      * Creates a pair of connected TLS streams.
      *
+     * @param (\Closure(resource, resource):void)|null $beforeHandshake Invoked with the connected server side and
+     *     client sockets before crypto is enabled on them.
+     *
      * @return array{resource, resource} Server side and client TLS pair.
      */
-    protected function createTlsPair(): array
+    protected function createTlsPair(?\Closure $beforeHandshake = null): array
     {
         if (!\extension_loaded('openssl')) {
             self::markTestSkipped('ext-openssl is required to establish a TLS connection');
@@ -65,6 +68,10 @@ abstract class TlsStreamTestCase extends AsyncTestCase
         }
 
         \fclose($server);
+
+        if ($beforeHandshake !== null) {
+            $beforeHandshake($connection, $client);
+        }
 
         // Both handshakes have to progress in this single process, so drive them
         // alternately on non-blocking sockets until both report completion.
