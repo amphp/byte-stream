@@ -95,4 +95,19 @@ final class ReadableResourceStreamTest extends TlsStreamTestCase
 
         self::assertTrue(\feof($read));
     }
+
+    /**
+     * @testWith ["tmpfile", ""]
+     *           ["tmpfile", "testtest"]
+     *           ["php://memory", ""]
+     *           ["php://memory", "testtest"]
+     */
+    public function testReadFileToEnd(string $source, string $contents): void
+    {
+        $file = $source === 'tmpfile' ? \tmpfile() : \fopen($source, 'w+');
+        \fwrite($file, $contents);
+        \rewind($file);
+
+        self::assertSame($contents, buffer(new ReadableResourceStream($file, 8)));
+    }
 }

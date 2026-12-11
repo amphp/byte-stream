@@ -40,6 +40,8 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
 
     private readonly bool $useSingleRead;
 
+    private readonly bool $supportsTls;
+
     private int $defaultChunkSize;
 
     /** @var \Closure(CancelledException):void */
@@ -69,6 +71,7 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
 
         $meta = \stream_get_meta_data($stream);
         $this->useSingleRead = $useSingleRead = $meta["stream_type"] === "udp_socket" || $meta["stream_type"] === "STDIO";
+        $this->supportsTls = $meta["stream_type"] === "tcp_socket/ssl";
 
         if (!\str_contains($meta["mode"], "r") && !\str_contains($meta["mode"], "+")) {
             throw new \Error("Expected a readable stream");
@@ -211,6 +214,12 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
         );
 
         if ($data === '') {
+            if (!$this->supportsTls && \feof($this->resource)) {
+                $this->free();
+
+                return null;
+            }
+
             $this->chunkSize = $limit;
             EventLoop::enable($this->callbackId);
             $this->suspension = EventLoop::getSuspension();
