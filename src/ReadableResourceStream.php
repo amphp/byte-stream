@@ -40,6 +40,8 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
 
     private readonly bool $useSingleRead;
 
+    private readonly bool $isTcpSocket;
+
     private int $defaultChunkSize;
 
     /** @var \Closure(CancelledException):void */
@@ -69,6 +71,8 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
 
         $meta = \stream_get_meta_data($stream);
         $this->useSingleRead = $useSingleRead = $meta["stream_type"] === "udp_socket" || $meta["stream_type"] === "STDIO";
+        // "tcp_socket/ssl" is the stream type of every TCP socket if ext-openssl is loaded, even without crypto.
+        $this->isTcpSocket = $isTcpSocket = $meta["stream_type"] === "tcp_socket" || $meta["stream_type"] === "tcp_socket/ssl";
 
         if (!\str_contains($meta["mode"], "r") && !\str_contains($meta["mode"], "+")) {
             throw new \Error("Expected a readable stream");
@@ -101,6 +105,7 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
             &$stream,
             &$chunkSize,
             $useSingleRead,
+            $isTcpSocket,
             $onClose,
         ): void {
             \assert($stream !== null, 'Watcher invoked with null stream');
@@ -110,6 +115,13 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
             try {
                 if ($useSingleRead) {
                     $data = \fread($stream, $chunkSize);
+                } elseif ($isTcpSocket && !self::isCryptoEnabled($stream)) {
+                    // fread() returns false if recv() fails, e.g. with ECONNRESET, where stream_get_contents()
+                    // returns an empty string. The eof flag is set in that case, so feof() below returns true.
+                    $data = \fread($stream, $chunkSize);
+                    if ($data === false) {
+                        $data = '';
+                    }
                 } else {
                     $data = \stream_get_contents($stream, $chunkSize);
                 }
@@ -183,10 +195,15 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
 
         \assert($this->resource !== null);
 
+        // A plain TCP socket is read with a single recv() and needs no feof() before the read: both feof() and
+        // stream_get_contents() issue additional recv() calls (a MSG_PEEK liveness check per loop iteration).
+        // TLS may be enabled or disabled after construction, so the crypto state is checked on every read.
+        $isPlainTcp = $this->isTcpSocket && !self::isCryptoEnabled($this->resource);
+
         // On a TLS stream feof() calls SSL_peek(), which moves a record that has just arrived from the socket
         // into the OpenSSL buffer. The socket is then no longer readable, so the watcher would never be invoked
         // by drivers polling the descriptor (all except StreamSelectDriver, as stream_select() checks SSL_pending()).
-        if (\feof($this->resource)) {
+        if (!$isPlainTcp && \feof($this->resource)) {
             $this->free();
 
             return null;
@@ -198,6 +215,13 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
             // Attempt a direct read because PHP may buffer data, e.g. in TLS buffers.
             if ($this->useSingleRead) {
                 $data = \fread($this->resource, $limit);
+            } elseif ($isPlainTcp) {
+                // fread() returns false if recv() fails, e.g. with ECONNRESET, where stream_get_contents()
+                // returns an empty string. The eof flag is set in that case, so null is returned below.
+                $data = \fread($this->resource, $limit);
+                if ($data === false) {
+                    $data = '';
+                }
             } else {
                 $data = \stream_get_contents($this->resource, $limit);
             }
@@ -209,6 +233,14 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
             $data !== false,
             "Trying to read from a previously fclose()'d resource. Do NOT manually fclose() resources the loop still has a reference to."
         );
+
+        // PHP sets the eof flag of a plain socket stream when recv() returns 0 or fails, but not if it would block.
+        // Reading the flag through the metadata does not issue another recv(), unlike feof().
+        if ($data === '' && $isPlainTcp && \stream_get_meta_data($this->resource)["eof"]) {
+            $this->free();
+
+            return null;
+        }
 
         if ($data === '') {
             $this->chunkSize = $limit;
@@ -335,6 +367,17 @@ final class ReadableResourceStream implements ReadableStream, ResourceStream, \I
         if ($this->resource !== null) {
             $this->free();
         }
+    }
+
+    /**
+     * The "crypto" key is only present in the metadata while TLS is active. Unlike feof(), this does not issue
+     * a syscall.
+     *
+     * @param resource $stream
+     */
+    private static function isCryptoEnabled($stream): bool
+    {
+        return isset(\stream_get_meta_data($stream)["crypto"]);
     }
 
     /**
