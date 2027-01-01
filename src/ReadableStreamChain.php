@@ -19,6 +19,8 @@ final class ReadableStreamChain implements ReadableStream, \IteratorAggregate
     /** @var ReadableStream[] */
     private array $sources;
 
+    private int $index = 0;
+
     private bool $reading = false;
 
     private readonly DeferredFuture $onClose;
@@ -48,9 +50,9 @@ final class ReadableStreamChain implements ReadableStream, \IteratorAggregate
 
         try {
             while ($this->sources) {
-                $chunk = $this->sources[0]->read($cancellation);
+                $chunk = $this->sources[$this->index]->read($cancellation);
                 if ($chunk === null) {
-                    \array_shift($this->sources);
+                    unset($this->sources[$this->index++]);
                     continue;
                 }
 
