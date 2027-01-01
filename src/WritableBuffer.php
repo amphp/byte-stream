@@ -5,21 +5,23 @@ namespace Amp\ByteStream;
 use Amp\DeferredFuture;
 use Amp\ForbidCloning;
 use Amp\ForbidSerialization;
+use Amp\Future;
 
 final class WritableBuffer implements WritableStream
 {
     use ForbidCloning;
     use ForbidSerialization;
 
-    private readonly DeferredFuture $deferredFuture;
+    /** @var DeferredFuture<null>|null */
+    private ?DeferredFuture $deferredFuture = null;
 
-    private string $contents = '';
+    private string $contents;
 
     private bool $closed = false;
 
     public function __construct()
     {
-        $this->deferredFuture = new DeferredFuture;
+        $this->contents = '';
     }
 
     #[\Override]
@@ -50,7 +52,8 @@ final class WritableBuffer implements WritableStream
 
     public function buffer(): string
     {
-        return $this->deferredFuture->getFuture()->await();
+        $this->getCloseFuture()->await();
+        return $this->contents;
     }
 
     #[\Override]
@@ -62,8 +65,8 @@ final class WritableBuffer implements WritableStream
 
         $this->closed = true;
 
-        $this->deferredFuture->complete($this->contents);
-        $this->contents = '';
+        $this->deferredFuture?->complete();
+        $this->deferredFuture = null;
     }
 
     #[\Override]
@@ -75,6 +78,17 @@ final class WritableBuffer implements WritableStream
     #[\Override]
     public function onClose(\Closure $onClose): void
     {
-        $this->deferredFuture->getFuture()->finally($onClose);
+        $this->getCloseFuture()->finally($onClose);
+    }
+
+    /** @return Future<null> */
+    private function getCloseFuture(): Future
+    {
+        if ($this->closed) {
+            static $complete;
+            return $complete ??= Future::complete();
+        }
+
+        return ($this->deferredFuture ??= new DeferredFuture)->getFuture();
     }
 }
