@@ -7,6 +7,7 @@ use Amp\CancelledException;
 use Amp\DeferredFuture;
 use Amp\ForbidCloning;
 use Amp\ForbidSerialization;
+use Amp\Future;
 use Amp\Pipeline\ConcurrentIterator;
 use Amp\Pipeline\DisposedException;
 use Amp\Pipeline\Pipeline;
@@ -31,7 +32,8 @@ final class ReadableIterableStream implements ReadableStream, \IteratorAggregate
 
     private bool $pending = false;
 
-    private readonly DeferredFuture $onClose;
+    /** False after explicit close, which may occur after EOF. */
+    private DeferredFuture|false|null $onClose = null;
 
     /**
      * @param iterable<mixed, string> $iterable
@@ -41,8 +43,6 @@ final class ReadableIterableStream implements ReadableStream, \IteratorAggregate
         $this->iterator = $iterable instanceof ConcurrentIterator
             ? $iterable
             : Pipeline::fromIterable($iterable)->getIterator();
-
-        $this->onClose = new DeferredFuture;
     }
 
     #[\Override]
@@ -105,8 +105,9 @@ final class ReadableIterableStream implements ReadableStream, \IteratorAggregate
         $this->iterator?->dispose();
         $this->iterator = null;
 
-        if (!$this->onClose->isComplete()) {
-            $this->onClose->complete();
+        if ($this->onClose !== false) {
+            $this->onClose?->complete();
+            $this->onClose = false;
         }
     }
 
@@ -119,6 +120,10 @@ final class ReadableIterableStream implements ReadableStream, \IteratorAggregate
     #[\Override]
     public function onClose(\Closure $onClose): void
     {
-        $this->onClose->getFuture()->finally($onClose);
+        $future = $this->onClose === false
+            ? Future::complete()
+            : ($this->onClose ??= new DeferredFuture)->getFuture();
+
+        $future->finally($onClose);
     }
 }
