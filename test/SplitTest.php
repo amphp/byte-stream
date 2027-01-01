@@ -58,6 +58,18 @@ final class SplitTest extends AsyncTestCase
         $this->check(["a", "bc", "\r", "\n\r\nef\r", "\n"], ["abc", "", "ef"]);
     }
 
+    public function testFragmentedLines(): void
+    {
+        $this->check(["abc", "d", "ef", "\n\n", "ghi", "j"], ["abcdef", "", "ghij"]);
+    }
+
+    public function testDelimiterSpanningChunks(): void
+    {
+        $stream = new ReadableIterableStream(["abc", "\r", "\n", "def"]);
+
+        self::assertSame(["abc", "def"], \iterator_to_array(split($stream, "\r\n")));
+    }
+
     public function testKey(): void
     {
         $stream = new ReadableIterableStream(Pipeline::fromIterable(["a|b|c", "|", "||d|e|f"]));
