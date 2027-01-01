@@ -118,6 +118,25 @@ final class ReadableIterableStreamTest extends AsyncTestCase
         $future->await();
     }
 
+    public function testOnCloseAfterEof(): void
+    {
+        $stream = new ReadableIterableStream([]);
+        self::assertNull($stream->read());
+
+        $calls = 0;
+        $stream->onClose(static function () use (&$calls): void {
+            ++$calls;
+        });
+        delay(0);
+        self::assertSame(0, $calls);
+
+        $stream->close();
+        $stream->close();
+        self::assertSame(0, $calls);
+        delay(0);
+        self::assertSame(1, $calls);
+    }
+
     public function testOnCloseInvokedOnClose(): void
     {
         $source = new Queue;

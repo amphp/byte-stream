@@ -6,6 +6,7 @@ use Amp\Cancellation;
 use Amp\DeferredFuture;
 use Amp\ForbidCloning;
 use Amp\ForbidSerialization;
+use Amp\Future;
 
 /**
  * @implements \IteratorAggregate<int, string>
@@ -21,12 +22,12 @@ final class ReadableStreamChain implements ReadableStream, \IteratorAggregate
 
     private bool $reading = false;
 
-    private readonly DeferredFuture $onClose;
+    /** False after explicit close, which may occur after EOF. */
+    private DeferredFuture|false|null $onClose = null;
 
     public function __construct(ReadableStream ...$sources)
     {
         $this->sources = $sources;
-        $this->onClose = new DeferredFuture;
 
         if (empty($this->sources)) {
             $this->close();
@@ -79,8 +80,9 @@ final class ReadableStreamChain implements ReadableStream, \IteratorAggregate
             $source->close();
         }
 
-        if (!$this->onClose->isComplete()) {
-            $this->onClose->complete();
+        if ($this->onClose !== false) {
+            $this->onClose?->complete();
+            $this->onClose = false;
         }
     }
 
@@ -93,6 +95,10 @@ final class ReadableStreamChain implements ReadableStream, \IteratorAggregate
     #[\Override]
     public function onClose(\Closure $onClose): void
     {
-        $this->onClose->getFuture()->finally($onClose);
+        $future = $this->onClose === false
+            ? Future::complete()
+            : ($this->onClose ??= new DeferredFuture)->getFuture();
+
+        $future->finally($onClose);
     }
 }
