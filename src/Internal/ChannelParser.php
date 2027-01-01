@@ -53,6 +53,8 @@ final class ChannelParser extends Parser
                     $exception,
                 );
             }
+
+            unset($data);
         }
     }
 
