@@ -185,6 +185,18 @@ final class ResourceStreamTest extends AsyncTestCase
         self::assertTrue($b->isClosed());
     }
 
+    public function testPeerClosesWithPendingRead(): void
+    {
+        $this->setTimeout(2);
+
+        [$a, $b] = $this->getStreamPair();
+
+        EventLoop::defer($a->close(...));
+
+        self::assertNull($b->read());
+        self::assertTrue($b->isClosed());
+    }
+
     public function testResolveSuccessOnClosedStream(): void
     {
         [, $b] = $this->getStreamPair();
@@ -297,6 +309,27 @@ final class ResourceStreamTest extends AsyncTestCase
 
         $this->expectException(CancelledException::class);
         $future->await();
+    }
+
+    public function testReadAfterCancellingPendingRead(): void
+    {
+        $this->setTimeout(2);
+
+        [$a, $b] = $this->getStreamPair();
+
+        $cancellation = new DeferredCancellation();
+        EventLoop::defer(fn () => $cancellation->cancel());
+
+        try {
+            $b->read($cancellation->getCancellation());
+            self::fail('Expected the pending read to be cancelled');
+        } catch (CancelledException) {
+            // The next read must reactivate the watcher on the same stream.
+        }
+
+        EventLoop::defer(fn () => $a->write('foo'));
+
+        self::assertSame('foo', $b->read());
     }
 
     public function testCancellationAfterRead(): void

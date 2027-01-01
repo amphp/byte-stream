@@ -25,6 +25,11 @@ jobs:
           - operating-system: 'ubuntu-latest'
             php-version: '8.5'
 
+          - operating-system: 'ubuntu-latest'
+            php-version: '8.6'
+            psalm: 'skip'
+            driver: 'Revolt\EventLoop\Driver\IoPollDriver'
+
           - operating-system: 'windows-latest'
             php-version: '8.5'
             job-description: 'on Windows'
@@ -32,6 +37,12 @@ jobs:
           - operating-system: 'macos-latest'
             php-version: '8.5'
             job-description: 'on macOS'
+
+          - operating-system: 'macos-latest'
+            php-version: '8.6'
+            job-description: 'on macOS'
+            psalm: 'skip'
+            driver: 'Revolt\EventLoop\Driver\IoPollDriver'
 
     name: PHP ${{ matrix.php-version }} ${{ matrix.job-description }}
 
@@ -81,6 +92,8 @@ jobs:
             composer info -D
 
       - name: Run tests
+        env:
+          REVOLT_DRIVER: ${{ matrix.driver }}
         run: vendor/bin/phpunit ${{ matrix.phpunit-flags }}
 
       - name: Run static analysis
