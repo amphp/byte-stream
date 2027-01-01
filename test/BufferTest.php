@@ -19,6 +19,23 @@ final class BufferTest extends AsyncTestCase
         self::assertSame("abcdefg", buffer($this->stream));
     }
 
+    public function testResourceBufferLimitIncludesTheChunkExceedingIt(): void
+    {
+        $resource = \fopen('php://temp', 'w+');
+        \fwrite($resource, 'abcdefg');
+        \rewind($resource);
+        $stream = new ReadableResourceStream($resource, 3);
+
+        try {
+            buffer($stream, limit: 4);
+            self::fail('Expected the buffer limit to be exceeded');
+        } catch (BufferException $exception) {
+            self::assertSame('abcdef', $exception->getBuffer());
+        }
+
+        self::assertSame('g', buffer($stream, limit: 1));
+    }
+
     public function testBufferLimit(): void
     {
         try {

@@ -47,6 +47,18 @@ function pipe(ReadableStream $source, WritableStream $destination, ?Cancellation
  */
 function buffer(ReadableStream $source, ?Cancellation $cancellation = null, int $limit = \PHP_INT_MAX): string
 {
+    if ($source instanceof ReadableResourceStream) {
+        $buffer = '';
+        while (null !== $chunk = $source->read($cancellation)) {
+            $buffer .= $chunk;
+            if (\strlen($buffer) > $limit) {
+                throw new BufferException($buffer, "Buffer length limit of $limit bytes exceeded");
+            }
+        }
+
+        return $buffer;
+    }
+
     $chunks = [];
     $length = 0;
 
