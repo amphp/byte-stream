@@ -87,7 +87,12 @@ final class BufferedReader
             throw new \ValueError('The number of bytes to read must be a positive integer');
         }
 
-        return $this->guard(function () use ($length, $cancellation): string {
+        if ($this->pending) {
+            throw new PendingReadError();
+        }
+
+        $this->pending = true;
+        try {
             while (\strlen($this->buffer) < $length) {
                 $chunk = $this->stream->read($cancellation);
                 if ($chunk === null) {
@@ -104,7 +109,9 @@ final class BufferedReader
             $buffer = \substr($this->buffer, 0, $length);
             $this->buffer = \substr($this->buffer, $length);
             return $buffer;
-        });
+        } finally {
+            $this->pending = false;
+        }
     }
 
     /**

@@ -2,6 +2,8 @@
 
 namespace Amp\ByteStream;
 
+use Amp\CancelledException;
+use Amp\DeferredCancellation;
 use Amp\PHPUnit\AsyncTestCase;
 use Amp\Pipeline\Pipeline;
 
@@ -68,6 +70,22 @@ final class BufferedReaderTest extends AsyncTestCase
         }
 
         self::assertNull($this->bufferedReader->read());
+    }
+
+    public function testReadLengthAfterCancellation(): void
+    {
+        $cancellation = new DeferredCancellation();
+        $cancellation->cancel();
+
+        try {
+            $this->bufferedReader->readLength(1, $cancellation->getCancellation());
+            self::fail('Expected the read to be cancelled');
+        } catch (CancelledException) {
+            // The reader must accept the next read.
+        }
+
+        self::assertSame(self::CHUNK, $this->bufferedReader->readLength(\strlen(self::CHUNK)));
+        self::assertSame(self::CHUNK, $this->bufferedReader->read());
     }
 
     public function testReadLengthStreamClosesEarly(): void
