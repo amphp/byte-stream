@@ -46,6 +46,26 @@ final class ResourceStreamTest extends AsyncTestCase
         $future->await();
     }
 
+    public function testLargeQueuedWritesPreserveOrder(): void
+    {
+        $this->setTimeout(5);
+        [$output, $input] = $this->getStreamPair(65536);
+
+        $first = \str_repeat("abc", 131072) . "end";
+        $second = \str_repeat("xy", 131072);
+
+        $writes = [
+            async(fn () => $output->write($first)),
+            async(fn () => $output->write($second)),
+        ];
+        $read = async(fn () => buffer($input));
+
+        Future\await($writes);
+        $output->end();
+
+        self::assertSame($first . $second, $read->await());
+    }
+
     public function testManySmallPayloads(): void
     {
         [$a, $b] = $this->getStreamPair();
