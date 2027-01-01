@@ -8,6 +8,16 @@ use Amp\Sync\ChannelException;
 
 class ChannelParserTest extends AsyncTestCase
 {
+    public function testReleasesMessageWhileWaitingForNextHeader(): void
+    {
+        $parser = new ChannelParser(static function (object $message) use (&$reference): void {
+            $reference = \WeakReference::create($message);
+        });
+
+        $parser->push($parser->encode(new \stdClass()));
+        self::assertNull($reference->get());
+    }
+
     public function testCorruptedData(): void
     {
         $this->expectException(SerializationException::class);
