@@ -28,7 +28,8 @@ final class Payload implements ReadableStream, \IteratorAggregate, \Stringable
 
     private int $mode = 0;
 
-    private readonly DeferredFuture $onClose;
+    private ?DeferredFuture $onClose = null;
+    private bool $closeRequested = false;
 
     public function __construct(ReadableStream|string $stream)
     {
@@ -36,8 +37,6 @@ final class Payload implements ReadableStream, \IteratorAggregate, \Stringable
             $stream instanceof ReadableBuffer => $stream->read(),
             default => $stream,
         };
-
-        $this->onClose = new DeferredFuture;
 
         if ($this->stream === null) {
             $this->close();
@@ -122,7 +121,8 @@ final class Payload implements ReadableStream, \IteratorAggregate, \Stringable
             $this->stream->close();
         }
 
-        if (!$this->onClose->isComplete()) {
+        $this->closeRequested = true;
+        if ($this->onClose && !$this->onClose->isComplete()) {
             $this->onClose->complete();
         }
     }
@@ -136,6 +136,13 @@ final class Payload implements ReadableStream, \IteratorAggregate, \Stringable
     #[\Override]
     public function onClose(\Closure $onClose): void
     {
+        if (!$this->onClose) {
+            $this->onClose = new DeferredFuture;
+            if ($this->closeRequested) {
+                $this->onClose->complete();
+            }
+        }
+
         $this->onClose->getFuture()->finally($onClose);
     }
 
