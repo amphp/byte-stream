@@ -236,6 +236,32 @@ final class PayloadTest extends AsyncTestCase
         self::assertSame($data, $stream->buffer());
     }
 
+    public function testOnCloseBeforeAndAfterClosing(): void
+    {
+        $payload = new Payload('test');
+        $payload->onClose($this->createCallback(1));
+        $payload->close();
+        $payload->close();
+        $payload->onClose($this->createCallback(1));
+
+        delay(0);
+    }
+
+    public function testFirstSubscriptionAfterClose(): void
+    {
+        $payload = new Payload('test');
+        $payload->close();
+
+        $called = false;
+        $payload->onClose(static function () use (&$called): void {
+            $called = true;
+        });
+
+        self::assertFalse($called);
+        delay(0);
+        self::assertTrue($called);
+    }
+
     public function testStringAsStream(): void
     {
         $data = "test";
