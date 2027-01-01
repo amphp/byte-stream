@@ -3,6 +3,8 @@
 namespace Amp\ByteStream;
 
 use Amp\PHPUnit\AsyncTestCase;
+use function Amp\async;
+use function Amp\delay;
 
 final class WritableBufferTest extends AsyncTestCase
 {
@@ -23,6 +25,37 @@ final class WritableBufferTest extends AsyncTestCase
         $output->end();
 
         self::assertSame('foobar', $output->buffer());
+    }
+
+    public function testBufferBeforeAndAfterClose(): void
+    {
+        $output = new WritableBuffer();
+        $pending = async($output->buffer(...));
+        delay(0);
+        self::assertFalse($pending->isComplete());
+
+        $output->write('foo');
+        $output->close();
+
+        self::assertSame('foo', $pending->await());
+        self::assertSame('foo', $output->buffer());
+    }
+
+    public function testCloseCallbacksRunInOrder(): void
+    {
+        $output = new WritableBuffer();
+        $events = [];
+        $output->onClose(static function () use (&$events): void {
+            $events[] = 'early';
+        });
+        $output->end();
+        $output->onClose(static function () use (&$events): void {
+            $events[] = 'late';
+        });
+
+        self::assertSame([], $events);
+        delay(0);
+        self::assertSame(['early', 'late'], $events);
     }
 
     public function testDoubleClose(): void
