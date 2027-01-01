@@ -45,6 +45,20 @@ final class BufferedReaderTest extends AsyncTestCase
         self::assertSame($expected, $this->bufferedReader->readUntil("\n"));
     }
 
+    public function testReadUntilGuardsTheBufferAndReleasesItAfterAnException(): void
+    {
+        $stream = $this->createMock(ReadableStream::class);
+        $reader = new BufferedReader($stream);
+        $stream->expects(self::once())->method('read')->willReturnCallback(static fn () => $reader->drain() . "\n");
+
+        try {
+            $reader->readUntil("\n");
+            self::fail('Expected drain() to fail during readUntil()');
+        } catch (PendingReadError) {
+            self::assertSame('', $reader->drain());
+        }
+    }
+
     public function testReadUntilDelimiterNotFound(): void
     {
         $this->expectException(BufferException::class);

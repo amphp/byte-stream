@@ -125,7 +125,13 @@ final class BufferedReader
             throw new \ValueError('The delimiter must be a non-empty string');
         }
 
-        return $this->guard(function () use ($delimiter, $length, $cancellation, $limit): string {
+        if ($this->pending) {
+            throw new PendingReadError();
+        }
+
+        $this->pending = true;
+
+        try {
             $position = 0;
             while (($position = \strpos($this->buffer, $delimiter, $position)) === false) {
                 $chunk = $this->stream->read($cancellation);
@@ -151,7 +157,9 @@ final class BufferedReader
             $buffer = \substr($this->buffer, 0, $position);
             $this->buffer = \substr($this->buffer, $position + $length);
             return $buffer;
-        });
+        } finally {
+            $this->pending = false;
+        }
     }
 
     /**
