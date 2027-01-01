@@ -149,6 +149,12 @@ function split(ReadableStream $source, string $delimiter, ?Cancellation $cancell
     $buffer = '';
 
     while (null !== $chunk = $source->read($cancellation)) {
+        // Only scan the new chunk when the buffered prefix is longer and the delimiter cannot span chunks.
+        if (\strlen($buffer) > \strlen($chunk) && \strlen($delimiter) === 1 && !\str_contains($chunk, $delimiter)) {
+            $buffer .= $chunk;
+            continue;
+        }
+
         $buffer .= $chunk;
 
         $split = \explode($delimiter, $buffer);
