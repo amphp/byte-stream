@@ -20,6 +20,30 @@ final class ReadableBufferTest extends AsyncTestCase
         self::assertNull($stream->read());
     }
 
+    public function testFirstOnCloseAfterRead(): void
+    {
+        $stream = new ReadableBuffer("foobar");
+        $stream->read();
+
+        $calls = 0;
+        $stream->onClose(function () use (&$calls): void {
+            ++$calls;
+        });
+        $stream->close();
+
+        self::assertSame(0, $calls);
+        delay(0);
+        self::assertSame(1, $calls);
+    }
+
+    public function testOnCloseWhenInitiallyClosed(): void
+    {
+        $stream = new ReadableBuffer;
+        self::assertTrue($stream->isClosed());
+        $stream->onClose($this->createCallback(1));
+        delay(0);
+    }
+
     public function testOnClose(): void
     {
         $stream = new ReadableBuffer("foobar");

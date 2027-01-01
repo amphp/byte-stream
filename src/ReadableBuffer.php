@@ -18,18 +18,13 @@ final class ReadableBuffer implements ReadableStream, \IteratorAggregate
     use ForbidCloning;
     use ForbidSerialization;
 
-    private readonly DeferredFuture $onClose;
+    private ?DeferredFuture $onClose = null;
 
     /**
      * @param string|null $contents Data chunk or `null` for no data chunk.
      */
     public function __construct(private ?string $contents = null)
     {
-        $this->onClose = new DeferredFuture;
-
-        if ($this->contents === null) {
-            $this->close();
-        }
     }
 
     #[\Override]
@@ -51,7 +46,7 @@ final class ReadableBuffer implements ReadableStream, \IteratorAggregate
     public function close(): void
     {
         $this->contents = null;
-        if (!$this->onClose->isComplete()) {
+        if ($this->onClose && !$this->onClose->isComplete()) {
             $this->onClose->complete();
         }
     }
@@ -65,6 +60,13 @@ final class ReadableBuffer implements ReadableStream, \IteratorAggregate
     #[\Override]
     public function onClose(\Closure $onClose): void
     {
+        if (!$this->onClose) {
+            $this->onClose = new DeferredFuture;
+            if ($this->contents === null) {
+                $this->onClose->complete();
+            }
+        }
+
         $this->onClose->getFuture()->finally($onClose);
     }
 }
