@@ -233,21 +233,15 @@ final class WritableResourceStream implements WritableStream, ResourceStream
             if ($length === $written) {
                 return;
             }
-
-            if ($written > 0) {
-                $bytes = \substr($bytes, $written);
-            }
         }
 
-        if ($length - $written > self::LARGE_CHUNK_SIZE) {
-            $chunks = \str_split($bytes, self::LARGE_CHUNK_SIZE);
+        while ($length - $written > self::LARGE_CHUNK_SIZE) {
+            $this->writes->push([\substr($bytes, $written, self::LARGE_CHUNK_SIZE), null]);
+            $written += self::LARGE_CHUNK_SIZE;
+        }
 
-            /** @var string $data */
-            $bytes = \array_pop($chunks);
-
-            foreach ($chunks as $chunk) {
-                $this->writes->push([$chunk, null]);
-            }
+        if ($written > 0) {
+            $bytes = \substr($bytes, $written);
         }
 
         EventLoop::enable($this->callbackId);
