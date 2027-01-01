@@ -62,7 +62,12 @@ final class BufferedReader
      */
     public function read(?Cancellation $cancellation = null): ?string
     {
-        return $this->guard(function () use ($cancellation): ?string {
+        if ($this->pending) {
+            throw new PendingReadError();
+        }
+
+        $this->pending = true;
+        try {
             if ($this->buffer !== '') {
                 $buffer = $this->buffer;
                 $this->buffer = '';
@@ -70,7 +75,9 @@ final class BufferedReader
             }
 
             return $this->stream->read($cancellation);
-        });
+        } finally {
+            $this->pending = false;
+        }
     }
 
     /**

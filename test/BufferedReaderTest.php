@@ -4,6 +4,9 @@ namespace Amp\ByteStream;
 
 use Amp\PHPUnit\AsyncTestCase;
 use Amp\Pipeline\Pipeline;
+use Amp\Pipeline\Queue;
+use function Amp\async;
+use function Amp\delay;
 
 final class BufferedReaderTest extends AsyncTestCase
 {
@@ -32,6 +35,24 @@ final class BufferedReaderTest extends AsyncTestCase
         }
 
         self::assertSame(self::CHUNK, $this->bufferedReader->read());
+    }
+
+    public function testCannotDrainDuringRead(): void
+    {
+        $queue = new Queue();
+        $reader = new BufferedReader(new ReadableIterableStream($queue->pipe()));
+        $pending = async($reader->read(...));
+        delay(0);
+
+        $this->expectException(PendingReadError::class);
+        try {
+            $reader->drain();
+        } finally {
+            $queue->pushAsync(self::CHUNK);
+            $queue->complete();
+            self::assertSame(self::CHUNK, $pending->await());
+            self::assertNull($reader->read());
+        }
     }
 
     public function testReadUntil(): void
